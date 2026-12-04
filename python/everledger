@@ -418,7 +418,7 @@ def status(args):
 def refresh(args):
     result=subprocess.run(['bash',str(Path(__file__).resolve().parent/'refresh.sh')],capture_output=True,text=True)
     if result.returncode:
-        print(result.stderr or result.stdout,file=sys.stderr)
+        sys.stderr.write(result.stderr or result.stdout)
         return 4 if result.returncode == 4 or 'curl:' in result.stderr else 1
     if result.stderr: print(result.stderr,end='',file=sys.stderr)
     used=[catalogue_source(load_catalogue())]

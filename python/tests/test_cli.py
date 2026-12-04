@@ -669,6 +669,10 @@ class CLI(unittest.TestCase):
         self.assertIn('planning margin unknown (missing 7d median)', human)
 
     def test_malformed_http_reads_are_source_unreachable(self):
+        path = Path(self.tmp.name, 'catalogue.json')
+        catalogue = json.loads(path.read_text())
+        catalogue['generated_at'] = datetime.datetime.now(datetime.UTC).isoformat()
+        path.write_text(json.dumps(catalogue))
         routes = (
             ('/characters', ('char',)),
             ('/v1/prices/forever.pvp.alliance.us/2604', ('price', '2604')),
