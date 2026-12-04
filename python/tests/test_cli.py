@@ -874,9 +874,21 @@ with patch.object(db, 'BASE', os.environ['EVERLEDGER_VENDOR_URL']), patch.object
         for prof in ('alchemy','blacksmithing','enchanting','engineering','leatherworking','tailoring',
                      'cooking','first-aid','fishing','mining','herbalism','skinning'):
             rows=anchors.get(prof,[])
-            html=f'Recipes ({len(rows)})'
+            corrections = json.loads((ROOT / 'catalogue_reagent_corrections.json').read_text()) if prof == 'tailoring' else {}
+            html=f'Recipes ({len(rows) + len(corrections)})'
             for index,(name,level,source) in enumerate(rows,1):
                 html+=f'<tr role="row"><td role="cell"><span class="o">{level}</span></td><td role="cell"><a href="/professions/{prof}/{index}-recipe/">{name}</a></td><td role="cell"><a href="/items/{index}-item/">{name}</a></td><td role="cell"></td><td role="cell">{source}</td></tr>'
+            for spell, correction in corrections.items():
+                reagents = ' '.join(
+                    f'<a href="/items/{item}-reagent/">Reagent {item}</a> ×{quantity}'
+                    for item, quantity in correction['published'].items()
+                )
+                html += (
+                    '<tr role="row"><td role="cell"><span class="o">150</span></td>'
+                    f'<td role="cell"><a href="/professions/{prof}/{spell}-recipe/">Recipe {spell}</a></td>'
+                    f'<td role="cell"><a href="/items/{correction["output_item_id"]}-item/">Output</a></td>'
+                    f'<td role="cell">{reagents}</td><td role="cell">Trainer</td></tr>'
+                )
             Handler.routes[f'/professions/{prof}/']=(200,html)
 
     def test_removed_flags_and_aliases_are_rejected(self):
@@ -902,6 +914,40 @@ with patch.object(db, 'BASE', os.environ['EVERLEDGER_VENDOR_URL']), patch.object
         self.assertEqual(vendor['backend'],'wowforever.ninja')
         self.assertEqual(vendor['cache_items'],1)
         self.assertEqual(vendor['seen']+vendor['baseline']+vendor['unverified'],89)
+
+    def test_refresh_guards_client_reagent_corrections(self):
+        self.refresh_routes()
+        route = '/professions/tailoring/'
+        _, stale = Handler.routes[route]
+        path = Path(self.tmp.name, 'catalogue.json')
+
+        for page in (stale, stale.replace('Reagent 4305</a> ×5', 'Reagent 4305</a> ×6')):
+            Handler.routes[route] = (200, page)
+            self.run_cli('refresh', 'catalogue', '--json')
+            catalogue = json.loads(path.read_text())
+            recipes = {r['spell_id']: r for r in catalogue['professions']['tailoring']['recipes']}
+            for spell, bolt, count in ((3758, 2997, 5), (6688, 2997, 5), (6693, 4305, 5),
+                                       (6695, 4305, 6), (12079, 4339, 5)):
+                reagents = {r['item_id']: r['qty'] for r in recipes[spell]['reagents']}
+                self.assertEqual(reagents[bolt], count)
+            self.assertEqual({r['item_id']: r['qty'] for r in recipes[6695]['reagents']},
+                             {4305: 6, 2325: 1, 2321: 4})
+
+        before = path.read_bytes()
+        black_silk_row = next(row for row in stale.split('<tr role="row">')
+                              if '/tailoring/6695-recipe/' in row)
+        for page in (stale.replace('Reagent 4305</a> ×5', 'Reagent 4305</a> ×7'),
+                     stale.replace('/items/5765-item/', '/items/9999-item/'),
+                     stale.replace('Reagent 2325</a> ×1', 'Reagent 2325</a> ×2'),
+                     f'{stale}<tr role="row">{black_silk_row}'):
+            Handler.routes[route] = (200, page)
+            result = self.run_cli('refresh', 'catalogue', '--json', code=1)
+            self.assertIn('catalogue reagent correction for spell 6695:', result.stderr)
+            self.assertEqual(path.read_bytes(), before)
+
+        Handler.routes[route] = (200, stale.replace('/tailoring/6695-recipe/', '/tailoring/9000-recipe/'))
+        result = self.run_cli('refresh', 'catalogue', '--json')
+        self.assertIn('catalogue reagent correction for spell 6695: recipe missing', result.stderr)
 
     def sync_foreverdb(self):
         self.refresh_routes()
