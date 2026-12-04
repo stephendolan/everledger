@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ORACLE_FILES = (
     'everledger', 'everledger_core.py', 'everledger_catalogue.py',
     'everledger_outcomes.py', 'everledger_vendors.py', 'everledger_foreverdb.py',
-    'everledger_foreverdb_mapping.py', 'build_catalogue.py', 'refresh.sh',
+    'everledger_foreverdb_mapping.py', 'build_catalogue.py', 'catalogue_reagent_corrections.json', 'refresh.sh',
 )
 REAL_DATETIME = datetime.datetime
 _INSTALLED = False

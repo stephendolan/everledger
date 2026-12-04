@@ -9,7 +9,7 @@ import tempfile
 import unittest
 import urllib.request
 
-from parity.corpus import DBScenario, ORACLE_COMMIT, load_cli
+from parity.corpus import DBScenario, ORACLE_COMMIT, accounting, load_cli
 from parity.oracle import ORACLE_FILES
 from parity.engine import Engine, Normalizer, ORIGIN, ROOT, compare, snapshot
 from parity.run import run
@@ -194,12 +194,13 @@ class Harness(unittest.TestCase):
 class FullCorpus(unittest.TestCase):
     def test_oracle_against_oracle_twice_has_no_exemptions(self):
         totals = []
+        expected_scenarios = len(accounting(load_cli()))
         for iteration in range(2):
             with self.subTest(run=iteration + 1):
                 report = run([str(ROOT / 'parity/oracle-candidate')], progress=False)
                 self.assertEqual(report['errors'], [])
                 self.assertTrue(report['success'])
-                self.assertEqual(len(report['selected']), 97)
+                self.assertEqual(len(report['selected']), expected_scenarios)
                 self.assertTrue(all(row['state'] == 'identical' for row in report['steps']))
                 totals.append(len(report['steps']))
                 print(f'\noracle/oracle run {iteration + 1}: {len(report["steps"])} identical; 0 sanctioned; 0 unexplained', flush=True)

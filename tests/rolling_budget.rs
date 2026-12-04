@@ -861,7 +861,7 @@ impl Http for RefreshHttp<'_> {
 }
 
 #[test]
-fn refresh_reports_sync_failure_without_stale_notice_or_stderr() -> Result<()> {
+fn refresh_reports_sync_failure_alongside_missing_recipe_warnings() -> Result<()> {
     for cached in [false, true] {
         for json in [false, true] {
             let world = World::new("36");
@@ -889,7 +889,13 @@ fn refresh_reports_sync_failure_without_stale_notice_or_stderr() -> Result<()> {
                 everledger::cli::execute(&command, &context, &mut stdout),
                 everledger::ExitCode::Unreachable
             );
-            assert!(world.diagnostics.contents().is_empty());
+            let diagnostics = String::from_utf8(world.diagnostics.contents()).unwrap();
+            assert_eq!(
+                diagnostics.lines().collect::<Vec<_>>(),
+                [3758, 6688, 6693, 6695, 12079].map(|spell| {
+                    format!("catalogue reagent correction for spell {spell}: recipe missing")
+                })
+            );
             let output = String::from_utf8(stdout).unwrap();
             if json {
                 let doc = parse(&output)?;

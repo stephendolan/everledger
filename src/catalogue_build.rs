@@ -123,6 +123,45 @@ fn item(p: &Patterns, c: &Captures<'_>) -> Result<Document> {
         ),
     ]))
 }
+#[derive(Deserialize)]
+struct ReagentCorrection {
+    output_item_id: i64,
+    output_quantity: i64,
+    published: BTreeMap<i64, i64>,
+    client: BTreeMap<i64, i64>,
+}
+
+impl ReagentCorrection {
+    fn apply(&self, spell: i64, result: &Document, reagents: &mut [Document]) -> Result<()> {
+        let actual = reagents
+            .iter()
+            .filter_map(|r| Some((r.get("item_id")?.as_i64()?, r.get("qty")?.as_i64()?)))
+            .collect::<BTreeMap<_, _>>();
+        if result.get("item_id").and_then(Document::as_i64) != Some(self.output_item_id)
+            || result.get("qty").and_then(Document::as_i64) != Some(self.output_quantity)
+            || actual.len() != reagents.len()
+            || self.client.keys().ne(self.published.keys())
+            || (actual != self.published && actual != self.client)
+        {
+            return Err(Failure::error(format!(
+                "catalogue reagent correction for spell {spell}: published recipe matches neither recorded basket for this output"
+            )));
+        }
+        for reagent in reagents {
+            let id = reagent
+                .get("item_id")
+                .and_then(Document::as_i64)
+                .ok_or_else(|| {
+                    Failure::error(format!(
+                        "catalogue reagent correction for spell {spell}: missing reagent ID"
+                    ))
+                })?;
+            reagent.set("qty", self.client[&id])?;
+        }
+        Ok(())
+    }
+}
+
 pub fn build(context: &Context<'_>) -> Result<Catalogue> {
     let p = Patterns::load()?;
     let raw_dir = context.config.data_dir.join("raw");
@@ -153,7 +192,12 @@ pub fn build(context: &Context<'_>) -> Result<Catalogue> {
         }
         std::fs::rename(temporary, raw_dir.join(format!("{profession}.html")))?;
     }
+    let corrections: BTreeMap<i64, ReagentCorrection> =
+        serde_json::from_str(include_str!("../python/catalogue_reagent_corrections.json"))
+            .map_err(|e| Failure::error(format!("catalogue reagent corrections: {e}")))?;
+    let mut seen_corrections = BTreeSet::new();
     let mut professions = vec![];
+
     for profession in PROFESSIONS {
         let bytes = std::fs::read(raw_dir.join(format!("{profession}.html")))?;
         let raw = String::from_utf8_lossy(&bytes)
@@ -189,13 +233,22 @@ pub fn build(context: &Context<'_>) -> Result<Catalogue> {
                     ("qty", 1i64.into()),
                 ])
             };
-            let reagents = p
+            let mut reagents = p
                 .item
                 .captures_iter(&cells[3])
                 .map(|c| item(p, &c))
                 .collect::<Result<Vec<_>>>()?;
+            let spell = integer(&recipe, 1)?;
+            if let Some(correction) = corrections.get(&spell) {
+                if !seen_corrections.insert(spell) {
+                    return Err(Failure::error(format!(
+                        "catalogue reagent correction for spell {spell}: duplicate recipe"
+                    )));
+                }
+                correction.apply(spell, &result, &mut reagents)?;
+            }
             recipes.push(Document::object([
-                ("spell_id", integer(&recipe, 1)?.into()),
+                ("spell_id", spell.into()),
                 ("name", p.text(&recipe[2]).into()),
                 (
                     "bands",
@@ -218,6 +271,14 @@ pub fn build(context: &Context<'_>) -> Result<Catalogue> {
                 ("recipes", Document::Array(recipes)),
             ]),
         ));
+    }
+    for spell in corrections
+        .keys()
+        .filter(|spell| !seen_corrections.contains(spell))
+    {
+        context.diagnostics.warn(&format!(
+            "catalogue reagent correction for spell {spell}: recipe missing"
+        ))?;
     }
     let document = Document::object([
         ("generated_at", iso(context.clock.now()).into()),
