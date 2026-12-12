@@ -3,10 +3,21 @@
 pub struct Args {
     #[arg(allow_negative_numbers = true)]
     pub profession: Option<String>,
-    #[arg(long="level",value_parser=crate::cli::parse_integer,allow_negative_numbers=true)]
+    /// Use this profession skill for recipe access and color
+    #[arg(long, value_parser = crate::cli::parse_integer, allow_negative_numbers = true)]
     pub level: Option<i64>,
+    /// Limit results to recipes this character knows
     #[arg(long = "char", allow_negative_numbers = true)]
     pub char: Option<String>,
+    /// Only orange, yellow or green recipes (use --char or --level)
+    #[arg(long)]
+    pub skill_ups: bool,
+    /// Minimum planning margin per craft, in copper
+    #[arg(long, value_name = "COPPER", value_parser = crate::cli::parse_integer, allow_negative_numbers = true)]
+    pub min_margin: Option<i64>,
+    /// Show only recipes with an unknown margin and explain why
+    #[arg(long, conflicts_with = "min_margin")]
+    pub unavailable: bool,
     #[command(flatten)]
     pub output: crate::cli::OutputArgs,
 }
@@ -155,8 +166,13 @@ fn planning_margin(
 }
 
 pub fn run(args: &Args, context: &Context<'_>) -> Result<CommandOutput> {
-    let cat = catalogue::load_catalogue(context)?;
     let name = args.char.as_ref().filter(|s| !s.is_empty());
+    if args.skill_ups && name.is_none() && args.level.is_none() {
+        return Err(Failure::usage(
+            "--skill-ups requires --char NAME or --level N",
+        ));
+    }
+    let cat = catalogue::load_catalogue(context)?;
     let mut used = vec![catalogue::catalogue_source(cat, context.clock)?];
     let ch = if let Some(n) = name {
         let s = read_roster::character(context, n)?;
@@ -232,10 +248,12 @@ pub fn run(args: &Args, context: &Context<'_>) -> Result<CommandOutput> {
         }
         for r in all.iter().filter(|r| r.profession == prof) {
             let recipe = r.recipe;
+            let color = skill.map(|s| color_at(&recipe.bands, s));
             if known
                 .as_ref()
                 .is_some_and(|ids| !ids.contains(&recipe.spell_id))
-                || skill.is_some_and(|s| recipe.bands.learn > s)
+                || color == Some(Color::NotLearnable)
+                || args.skill_ups && color == Some(Color::Grey)
             {
                 continue;
             }
@@ -252,6 +270,13 @@ pub fn run(args: &Args, context: &Context<'_>) -> Result<CommandOutput> {
                 })
                 .collect::<Vec<_>>();
             let planning = planning_margin(recipe, &prices, &units, ambiguous)?;
+            if args.unavailable && planning.margin.is_some()
+                || args
+                    .min_margin
+                    .is_some_and(|min| planning.margin.is_none_or(|m| m.0 < min))
+            {
+                continue;
+            }
             let docs = r
                 .document
                 .get("reagents")
@@ -270,7 +295,7 @@ pub fn run(args: &Args, context: &Context<'_>) -> Result<CommandOutput> {
             rows.push(Margin {
                 recipe,
                 profession: r.profession,
-                color: skill.map(|s| color_at(&recipe.bands, s)),
+                color,
                 planning,
                 reagents,
             });
@@ -297,8 +322,9 @@ pub fn run(args: &Args, context: &Context<'_>) -> Result<CommandOutput> {
                 .unwrap_or(std::cmp::Ordering::Equal)
         })
     });
+    let lines = crate::human::margins::render(&rows);
     let docs = rows
-        .iter()
+        .into_iter()
         .map(|r| {
             Ok(Document::object([
                 ("name", Document::from(r.recipe.name.clone())),
@@ -315,7 +341,7 @@ pub fn run(args: &Args, context: &Context<'_>) -> Result<CommandOutput> {
                     Document::from_typed(&r.planning.sell.map(|(c, _)| c))?,
                 ),
                 ("sales_per_day", Document::from_typed(&r.planning.sales)?),
-                ("reagents", Document::Array(r.reagents.clone())),
+                ("reagents", Document::Array(r.reagents)),
                 (
                     "price_basis",
                     Document::from(r.planning.sell.map(|(_, basis)| basis)),
@@ -325,7 +351,6 @@ pub fn run(args: &Args, context: &Context<'_>) -> Result<CommandOutput> {
             ]))
         })
         .collect::<Result<Vec<_>>>()?;
-    let lines = crate::human::margins::render(&rows);
     let stale = crate::provenance::is_stale(&used);
     let mut out = CommandOutput::new(
         Document::object([

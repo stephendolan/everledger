@@ -72,6 +72,20 @@ and ends with a source summary. Exit codes are:
 | `3` | Stale data printed. |
 | `4` | Source unreachable. |
 
+## Auction and crafting checks
+
+```sh
+everledger listings --char Slade --undercut
+everledger margins tailoring --char Slade --skill-ups --min-margin 10000
+everledger margins tailoring --unavailable
+```
+
+The first command shows stacks priced above the market floor per unit. It skips
+ties and unknown prices. The second shows crafts that can raise Slade's skill
+and have at least 1g of planning margin after the auction cut. The third explains why Everledger
+couldn't calculate a margin for each unpriced recipe. All three accept `--json`
+and keep the original scan's freshness checks, even when no rows match.
+
 ## Conversion parity
 
 ```sh

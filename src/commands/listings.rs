@@ -5,6 +5,9 @@ pub struct Args {
     pub char: Option<String>,
     #[arg(long = "item", allow_negative_numbers = true)]
     pub item: Option<String>,
+    /// Show only listings with a unit buyout above the market floor
+    #[arg(long)]
+    pub undercut: bool,
     #[command(flatten)]
     pub output: crate::cli::OutputArgs,
 }
@@ -51,15 +54,6 @@ pub struct ListingRecord {
     pub character: Option<String>,
     pub count: Option<i64>,
     pub price: Option<Pricing>,
-}
-impl ListingRecord {
-    pub fn item(&self) -> ItemRef<'_> {
-        ItemRef {
-            id: self.item_id,
-            name: self.name.as_deref(),
-            id_basis: None,
-        }
-    }
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct Listing {
@@ -148,20 +142,18 @@ pub fn listings(
             unique.push(source);
         }
     }
-    let used = unique;
-    data.set("sources", source_documents(used))?;
-    let mut rows: Vec<Payload<ListingRecord>> =
-        row_payloads(data.document(), "listings", "listing record")?;
-    for row in &mut rows {
-        let id = row.view().item().id;
-        let floor = id
+    data.set("sources", source_documents(unique))?;
+    let Some(Document::Array(rows)) = data.document().get("listings") else {
+        return Ok(data);
+    };
+    let mut enriched = Vec::with_capacity(rows.len());
+    for (original, listing) in rows.iter().zip(&data.view().listings) {
+        let mut row = original.clone();
+        let floor = listing
+            .item_id
             .and_then(|id| prices.and_then(|p| p.get(&id)))
             .and_then(|p| p.floor_copper);
-        let recorded = row
-            .document()
-            .get("price")
-            .and_then(|p| p.get("recorded"))
-            .cloned();
+        let recorded = original.get("price").and_then(|p| p.get("recorded"));
         for key in [
             "buyout_copper",
             "bid_copper",
@@ -172,25 +164,25 @@ pub fn listings(
             row.set(
                 key,
                 recorded
-                    .as_ref()
                     .and_then(|r| r.get(key))
                     .cloned()
                     .unwrap_or(Document::Null),
             )?;
         }
-        let available = row.view().price.as_ref().map(|p| &p.available);
+        let price = listing.price.as_ref();
+        let available = price.map(|p| &p.available);
         let available = match available {
             None | Some(Field::Missing) => Document::from(false),
             Some(Field::Null) => Document::Null,
             Some(Field::Value(v)) => Document::from(*v),
         };
         row.set("available", available)?;
-        let recorded = row.view().price.as_ref().and_then(|p| p.recorded.as_ref());
+        let recorded = price.and_then(|p| p.recorded.as_ref());
         let undercut = match (
-            row.view().price.as_ref().and_then(|p| p.available.as_ref()),
+            price.and_then(|p| p.available.as_ref()),
             floor,
             recorded.and_then(|p| p.buyout_copper),
-            row.view().count,
+            listing.count,
         ) {
             (Some(true), Some(floor), Some(buyout), Some(count)) if count != 0 => {
                 Some(buyout.0 as f64 / count as f64 > floor.0 as f64)
@@ -199,13 +191,9 @@ pub fn listings(
         };
         row.set("floor_copper", Document::from_typed(&floor)?)?;
         row.set("undercut", Document::from(undercut))?;
+        enriched.push(row);
     }
-    if data.document().get("listings").is_some() {
-        data.set(
-            "listings",
-            Document::Array(rows.into_iter().map(Payload::into_document).collect()),
-        )?;
-    }
+    data.set("listings", Document::Array(enriched))?;
     Ok(data)
 }
 pub fn run(args: &Args, context: &Context<'_>) -> Result<CommandOutput> {
@@ -229,8 +217,18 @@ pub fn run(args: &Args, context: &Context<'_>) -> Result<CommandOutput> {
     let mut freshness = vec![market_source];
     freshness.extend(listing_sources(&data)?);
     let stale = is_stale(&freshness);
-    let lines = crate::human::listings::lines(&listing_rows(&data)?);
+    let mut rows = listing_rows(&data)?;
     let mut document = data.into_document();
+    if args.undercut {
+        rows.retain(|row| row.view().undercut == Some(true));
+    }
+    let lines = crate::human::listings::lines(&rows, args.undercut);
+    if args.undercut {
+        document.set(
+            "listings",
+            Document::Array(rows.into_iter().map(Payload::into_document).collect()),
+        )?;
+    }
     disclose_item_source(&mut document, item.as_ref(), context)?;
     let mut output = CommandOutput::new(document, lines);
     output.stale = stale;

@@ -335,7 +335,49 @@ fn margin_exposes_missing_reagent_prices_and_keeps_a_zero_cost() {
         );
         assert_eq!(row.get("sells_copper"), Some(&Document::from(180_i64)));
         assert_eq!(row.get("unavailable_reason"), Some(&Document::from(reason)));
+        for (flag, matches) in [
+            ("--min-margin=84", expected_margin.is_some()),
+            ("--min-margin=85", expected_margin == Some(171)),
+            ("--unavailable", reason.is_some()),
+        ] {
+            let filtered = f.command(&["margins", flag]).unwrap();
+            let rows = filtered.data.get("margins").unwrap().as_array().unwrap();
+            if matches {
+                assert_eq!(rows, std::slice::from_ref(row));
+                assert_eq!(filtered.lines, out.lines);
+            } else {
+                assert!(rows.is_empty());
+                assert_eq!(filtered.lines, ["no matching recipes"]);
+            }
+        }
     }
+}
+#[test]
+fn undercut_filter_compares_stack_prices_and_preserves_scan_freshness() {
+    let f = Fixture::new();
+    f.market("88");
+    f.raw("/listings?char=Slade", r#"{"listings":[
+        {"item_id":2604,"count":2,"price":{"available":true,"recorded":{"buyout_copper":174}}},
+        {"item_id":2604,"count":2,"price":{"available":true,"recorded":{"buyout_copper":175}},"extra":"keep"},
+        {"item_id":2604,"count":1,"price":{"available":false,"recorded":{"buyout_copper":200},"source":{"stale":true}}}
+    ]}"#);
+    let all = f.command(&["listings", "--char", "Slade"]).unwrap();
+    let rows = all.data.get("listings").unwrap().as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    let filtered = f
+        .command(&["listings", "--char", "Slade", "--undercut"])
+        .unwrap();
+    assert_eq!(
+        filtered.data.get("listings").unwrap().as_array().unwrap(),
+        &rows[1..2]
+    );
+    assert_eq!(filtered.lines, all.lines[1..2]);
+    assert_eq!(filtered.data.get("sources"), all.data.get("sources"));
+    assert!(filtered.stale);
+    f.raw("/listings", r#"{"listings":[{"item_id":2604}]}"#);
+    let empty = f.command(&["listings", "--undercut"]).unwrap();
+    assert_eq!(empty.lines, ["no confirmed undercuts"]);
+    assert_eq!(empty.data.get("listings"), Some(&Document::Array(vec![])));
 }
 #[test]
 fn unavailable_recipe_knowledge_errors_named_profession_and_skips_unspecified() {
@@ -370,6 +412,34 @@ fn unavailable_recipe_knowledge_errors_named_profession_and_skips_unspecified() 
             .unwrap()
             .is_empty()
     );
+}
+#[test]
+fn skill_ups_stop_at_grey_and_require_a_skill_source() {
+    let f = Fixture::new();
+    assert_eq!(
+        f.command(&["margins", "--skill-ups"]).err().unwrap().code,
+        ExitCode::Usage
+    );
+    assert!(f.http.requests.borrow().is_empty());
+    f.market("88");
+    f.raw("/characters/Slade",r#"{"character":{"professions":[{"name":"Tailoring","skill":30,"skill_available":true,"recipes":{"available":true,"known":[{"spell_id":1}]}}]}}"#);
+    let args = [
+        "margins",
+        "tailoring",
+        "--char",
+        "Slade",
+        "--skill-ups",
+        "--min-margin",
+        "84",
+    ];
+    assert_eq!(f.command(&args).unwrap().lines, ["no matching recipes"]);
+    for (level, color) in [("1", "orange"), ("10", "yellow"), ("29", "green")] {
+        let out = f
+            .command(&[&args[..], &["--level", level]].concat())
+            .unwrap();
+        let rows = out.data.get("margins").unwrap().as_array().unwrap();
+        assert_eq!(rows[0].get("color"), Some(&Document::from(color)));
+    }
 }
 #[test]
 fn unavailable_skill_requires_override_even_with_known_empty_recipes() {

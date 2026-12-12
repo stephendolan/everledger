@@ -1,11 +1,20 @@
 # Planning margins
 
 ```sh
-everledger margins [PROFESSION] [--level N] [--char NAME] [--json]
+everledger margins [PROFESSION] [--level N] [--char NAME] [--skill-ups] [--min-margin COPPER | --unavailable] [--json]
 ```
 
-Both formats return the full set within the profession, level, and known-recipe
-scope. Where skill is known, priced recipes sort by skill-up color first. Within
+By default, both formats show every recipe in scope. `--min-margin 1` shows
+profitable crafts. Use `0` to include break-even crafts or a negative number
+to allow a loss per craft while leveling. Unknown margins never meet a numeric
+threshold. Use `--unavailable` instead to see those recipes and their reasons.
+
+Add `--skill-ups` to keep only orange, yellow, and green recipes. Supply
+`--char NAME` to use that character's known recipes and profession skill, or
+`--level N` to check the catalogue at a specific skill. With both options,
+`--level` overrides the character's skill and keeps the known-recipe filter.
+
+Where skill is known, priced recipes sort by skill-up color first. Within
 a color, positive planning margins are ranked by estimated daily sales ×
 margin, and losses by margin. Unavailable rows follow priced rows.
 

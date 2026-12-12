@@ -10,6 +10,12 @@ reference. Its named exemptions are rules, not blanket permission to change
 output. [Build comparison](../parity/README.md#compare-two-builds) checks two
 binaries' candidate transcripts without those exemptions.
 
+## Auction and crafting filters
+
+Only the Rust binary accepts `listings --undercut`, `margins --min-margin COPPER`,
+`margins --skill-ups`, and `margins --unavailable`. Without these flags the commands still return the
+full results for the requested scope.
+
 ## Conversion parity
 
 The Rust binary provides [`everledger parity`](conversion-parity.md). The

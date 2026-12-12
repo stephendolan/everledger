@@ -144,10 +144,13 @@ Arguments:
   [PROFESSION]  
 
 Options:
-      --level <LEVEL>  
-      --char <CHAR>    
-      --json           one JSON document using API field names
-  -h, --help           Print help
+      --level <LEVEL>        Use this profession skill for recipe access and color
+      --char <CHAR>          Limit results to recipes this character knows
+      --skill-ups            Only orange, yellow or green recipes (use --char or --level)
+      --min-margin <COPPER>  Minimum planning margin per craft, in copper
+      --unavailable          Show only recipes with an unknown margin and explain why
+      --json                 one JSON document using API field names
+  -h, --help                 Print help
 ```
 
 ## parity
@@ -225,6 +228,7 @@ Usage: everledger listings [OPTIONS]
 Options:
       --char <CHAR>  
       --item <ITEM>  
+      --undercut     Show only listings with a unit buyout above the market floor
       --json         one JSON document using API field names
   -h, --help         Print help
 ```

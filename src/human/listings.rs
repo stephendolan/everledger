@@ -2,9 +2,16 @@ use crate::{
     commands::listings::ListingRow,
     human::{boolean, copper_money, text},
 };
-pub fn lines(rows: &[ListingRow]) -> Vec<String> {
+pub fn lines(rows: &[ListingRow], undercut_only: bool) -> Vec<String> {
     if rows.is_empty() {
-        return vec!["none recorded".into()];
+        return vec![
+            if undercut_only {
+                "no confirmed undercuts"
+            } else {
+                "none recorded"
+            }
+            .into(),
+        ];
     }
     rows.iter()
         .map(|r| {
