@@ -12,7 +12,10 @@ The mapping accepts the API shapes observed with client `dev-0256`, build
 `data` and `meta`. Pagination uses `meta.total` and offsets in steps of 100.
 The API rejects limit 500. Build and total must agree across a checkpoint's
 list pages. A mismatch discards the checkpoint so another attempt can restart.
-Detail responses wrap the vendor and `sells` in `data`.
+List rows need only an ID. Detail responses wrap the vendor and `sells` in
+`data`. When ForeverDB explicitly returns `name: null`, the index uses the
+NPC ID as the seller label (for example, `NPC 32333`) and retains all sales.
+A missing, blank, or non-string non-null name still fails validation.
 
 The response envelope has no extraction timestamp. `published_at` stays null;
 local `fetched_at` records sync completion. A sync spanning multiple attempts

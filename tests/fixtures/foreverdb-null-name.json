@@ -1,0 +1,43 @@
+{
+  "note": "Vendor 32333 from the Dec 14 UTC capture, reduced to the first of nine sells. The one-row list page is synthetic.",
+  "pages": [
+    {
+      "data": [{"id": 32333, "name": null}],
+      "meta": {"build": "fixture", "total": 1, "limit": 100, "offset": 0}
+    }
+  ],
+  "details": {
+    "32333": {
+      "data": {
+        "id": 32333,
+        "name": null,
+        "title": "",
+        "side": "both",
+        "zone": "Alterac Mountains",
+        "reaction": {"alliance": "friendly", "horde": "friendly"},
+        "sideSource": "seen by players' addons in Forever (the NPC's faction)",
+        "mapId": 1416,
+        "x": 16.2,
+        "y": 70.6,
+        "seenInForever": true,
+        "source": "Seen in WoW Forever by ForeverDB players",
+        "reputationFaction": null,
+        "stockHash": "8171372e7717",
+        "sells": [
+          {
+            "itemId": 18606,
+            "name": "Alliance Battle Standard",
+            "price": 50000,
+            "stack": 1,
+            "pricePerItem": 50000.0,
+            "limited": false,
+            "limitedStockCount": null,
+            "classicData": false,
+            "seenInForever": true,
+            "notEveryoneSees": false
+          }
+        ]
+      }
+    }
+  }
+}

@@ -135,7 +135,8 @@ struct Sale {
 #[derive(Clone, Debug, Deserialize)]
 struct Vendor {
     id: Identifier,
-    name: Text,
+    #[serde(deserialize_with = "nullable")]
+    name: Option<Text>,
     zone: Text,
     #[serde(default)]
     title: crate::provenance::Field<crate::primitives::Scalar>,
@@ -242,6 +243,11 @@ pub fn vendor(doc: Document, expected: Identifier) -> Result<Document> {
         .and_then(|d| d.get("sells"))
         .and_then(Document::as_array)
         .ok_or_else(invalid)?;
+    let name = v
+        .name
+        .as_ref()
+        .map(|name| name.0.clone())
+        .unwrap_or_else(|| format!("NPC {}", expected.0));
     let zone_slug = casefold(&v.zone.0).replace(' ', "-");
     let mut rows = vec![];
     for (s, raw) in v.sells.iter().zip(raw_sales) {
@@ -257,7 +263,7 @@ pub fn vendor(doc: Document, expected: Identifier) -> Result<Document> {
         };
         let row = Document::object([
             ("npc_id", expected.0.into()),
-            ("name", v.name.0.clone().into()),
+            ("name", name.clone().into()),
             ("title", title),
             ("zone", v.zone.0.clone().into()),
             ("zone_slug", zone_slug.clone().into()),

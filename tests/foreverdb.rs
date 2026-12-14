@@ -225,6 +225,36 @@ fn retry_at_cap_stays_pending_and_resumes_once() -> Result<()> {
     Ok(())
 }
 #[test]
+fn null_vendor_name_preserves_sales_under_the_npc_id() -> Result<()> {
+    use foreverdb::mapping::{Identifier, page, vendor};
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/foreverdb-null-name.json")).unwrap();
+    let list = page(parse(&fixture["pages"][0].to_string())?, 0)?;
+    assert_eq!(list.ids, ["32333"]);
+
+    let mut detail = fixture["details"]["32333"].clone();
+    let map = |detail: &serde_json::Value| vendor(parse(&detail.to_string())?, Identifier(32333));
+    let mapped: foreverdb::Sales = map(&detail)?.decode("mapped sales")?;
+    let [sale] = mapped.sells.as_slice() else {
+        panic!("expected the captured sale");
+    };
+    assert_eq!(sale.item.id, 18606);
+    assert_eq!(sale.item.name.as_deref(), Some("Alliance Battle Standard"));
+    assert_eq!(sale.row.npc_id, 32333);
+    assert_eq!(sale.row.name, "NPC 32333");
+    assert_eq!(sale.row.zone_slug, "alterac-mountains");
+    assert_eq!(sale.row.price_copper.unwrap().0, 50000);
+
+    detail["data"].as_object_mut().unwrap().remove("name");
+    assert!(map(&detail).is_err());
+    for invalid in [serde_json::json!("  "), serde_json::json!(32333)] {
+        detail["data"]["name"] = invalid;
+        assert!(map(&detail).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn mapping_rejects_wrong_shapes_and_retains_exact_stack_price() -> Result<()> {
     let fixture = parse(include_str!("fixtures/foreverdb.json"))?;
     let vendor = fixture

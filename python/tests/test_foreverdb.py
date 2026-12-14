@@ -115,6 +115,12 @@ class ForeverDB(unittest.TestCase):
         self.assertIn('Data from ForeverDB.net', data['sources'][0]['detail'])
         self.assertIn('https://foreverdb.net', data['sources'][0]['detail'])
 
+    def test_null_vendor_name_preserves_sales_under_the_npc_id(self):
+        self.fixture = json.loads(FIXTURE.with_name('foreverdb-null-name.json').read_text())
+        self.assertTrue(db.sync()['complete'])
+        row, = db.lookup(18606, db.index())['vendors']
+        self.assertEqual((row['npc_id'], row['name'], row['price_copper']), (32333, 'NPC 32333', 50000))
+
     def test_index_omits_checkpoint_payload_and_ignores_legacy_fields(self):
         db.sync()
         path = self.directory / 'index.json'

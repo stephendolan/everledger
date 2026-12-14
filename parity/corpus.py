@@ -37,6 +37,7 @@ def load_cli():
 
 
 INTERNAL = [
+    'null_vendor_name_preserves_sales_under_the_npc_id',
     'sync_and_sale_labels_and_locations', 'no_index_record_and_known_empty_after_removal',
     'daily_refresh_refetches_details_without_revision_guarantee', 'interrupted_sync_preserves_previous_index',
     'budgeted_bootstrap_resumes_without_activating_partial_index', 'mid_detail_interrupt_resumes_and_old_index_survives',
@@ -97,7 +98,7 @@ def accounting(module):
     tree = ast.parse((ROOT / 'python/tests/test_foreverdb.py').read_text())
     owners = {node.name[5:]: owner.name for owner in tree.body if isinstance(owner, ast.ClassDef)
               for node in owner.body if isinstance(node, ast.FunctionDef) and node.name.startswith('test_')}
-    if set(owners) != set(INTERNAL) or len(rows) + len(INTERNAL) != 98:
+    if set(owners) != set(INTERNAL) or len(rows) + len(INTERNAL) != 99:
         raise ValueError('test inventory drift: update the corpus accounting')
     rows += [{'test': owners[name] + '.test_' + name, 'scenarios': ['foreverdb/' + name], 'not_cli_observable': None} for name in INTERNAL]
     return rows
@@ -290,6 +291,12 @@ def replay_db(engine, module, name):
             s.sync()
             for item in (2604, 2488, 9001):
                 s.lookup(item)
+        elif name == 'null_vendor_name_preserves_sales_under_the_npc_id':
+            f.forever = json.loads((ROOT / 'tests/fixtures/foreverdb-null-name.json').read_text())
+            s.env[CAP] = '1'
+            s.sync(); s.tomorrow(); s.sync()
+            s.lookup(18606)
+            s.step('vendors', '18606', '--in', 'Alterac Mountains')
         elif name == 'no_index_record_and_known_empty_after_removal':
             s.sync(); s.lookup(999999)
             f.forever['details']['8681']['data']['sells'].pop()

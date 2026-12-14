@@ -56,7 +56,9 @@ def vendor(payload, expected_id):
     payload = payload['data']
     if identifier(payload.get('id')) != expected_id or not isinstance(payload.get('sells'), list):
         invalid()
-    name = text(payload.get('name'))
+    if 'name' not in payload:
+        invalid()
+    name = f'NPC {expected_id}' if payload['name'] is None else text(payload['name'])
     zone = text(payload.get('zone'))
     location = {'zone': zone, 'zone_slug': zone.casefold().replace(' ', '-'),
                 'mapId': payload.get('mapId'), 'x': payload.get('x'), 'y': payload.get('y')}
